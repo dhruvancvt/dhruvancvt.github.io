@@ -497,6 +497,119 @@ body {
     opacity: 0.5;
 }
 
+/* ===== WRITING ===== */
+.writing-layout {
+    display: grid;
+    grid-template-columns: 1fr 1.6fr;
+    gap: 4rem;
+    align-items: start;
+}
+
+.writing-heading {
+    font-size: clamp(2.5rem, 5vw, 5rem);
+    font-weight: 700;
+    letter-spacing: -0.04em;
+    line-height: 1.05;
+}
+
+.writing-posts {
+    display: flex;
+    flex-direction: column;
+}
+
+.writing-row {
+    display: grid;
+    grid-template-columns: 160px 1fr;
+    gap: 2rem;
+    padding: 1.75rem 0;
+    border-bottom: 1px solid var(--border);
+    text-decoration: none;
+    color: inherit;
+    align-items: start;
+    transition: opacity 0.2s;
+    position: relative;
+}
+
+.writing-row:first-child {
+    border-top: 1px solid var(--border);
+}
+
+.writing-row::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 0;
+    background: var(--black);
+    transition: width 0.3s ease;
+    z-index: -1;
+}
+
+.writing-row:hover::after { width: 3px; }
+
+.writing-row-left {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.writing-date {
+    font-size: 0.75rem;
+    color: var(--gray);
+    letter-spacing: 0.04em;
+}
+
+.writing-row-left h3 {
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.4;
+}
+
+.writing-row-right {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1.5rem;
+}
+
+.writing-row-right span {
+    font-size: 0.875rem;
+    color: #555;
+    line-height: 1.7;
+}
+
+.writing-row-right i {
+    color: var(--gray);
+    font-size: 0.85rem;
+    flex-shrink: 0;
+    margin-top: 0.3rem;
+    transition: transform 0.2s, color 0.2s;
+}
+
+.writing-row:hover .writing-row-right i {
+    transform: translate(3px, -3px);
+    color: var(--black);
+}
+
+.writing-all {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 1.5rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--black);
+    text-decoration: none;
+    border-bottom: 1px solid var(--black);
+    padding-bottom: 2px;
+    align-self: flex-start;
+    transition: opacity 0.2s;
+}
+
+.writing-all:hover { opacity: 0.5; }
+
 /* ===== CONTACT ===== */
 .section-last {
     border-bottom: none;
@@ -642,6 +755,16 @@ body {
     .project-row {
         grid-template-columns: 1fr;
         gap: 1rem;
+    }
+
+    .writing-layout {
+        grid-template-columns: 1fr;
+        gap: 2.5rem;
+    }
+
+    .writing-row {
+        grid-template-columns: 1fr;
+        gap: 0.75rem;
     }
 
     .contact-layout {
