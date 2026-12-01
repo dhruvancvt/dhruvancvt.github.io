@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ARTEX: How an Agentic Pentest Framework Actually Works — Writing</title>
+    <meta name="description" content="A deep dive into ARTEX's architecture: how a planner-worker agent loop over a knowledge graph turns a scope definition into a completed engagement.">
+    <meta name="robots" content="index, follow">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="stylesheet" href="/inter-font.css">
+    <link rel="stylesheet" href="/fontawesome.css">
+    <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+
+    <nav class="nav">
+        <a href="/blog/" class="nav-back"><i class="fas fa-arrow-left"></i> Writing</a>
+        <span class="nav-title">ARTEX: How an Agentic Pentest Framework Actually Works</span>
+        <span></span>
+    </nav>
+
+    <div class="post-page">
+
+        <header class="post-header">
+            <div class="post-header-meta">
+                <span class="post-date">November 2026</span>
+                <span class="post-header-sep">·</span>
+                <span class="post-tag">Offensive AI</span>
+                <span class="post-tag">Agents</span>
+                <span class="post-tag">Research</span>
+            </div>
+            <h1 class="post-title">ARTEX: How an Agentic Pentest Framework Actually Works</h1>
+            <p class="post-lede">ARTEX is a multi-agent penetration testing framework that turned a lot of heads — first as a research project, then as a tool threat actors were actively deploying. This is an architectural breakdown of how the planner-worker loop works and what it means that a framework like this exists at all.</p>
+        </header>
+
+        <div class="post-body">
+
+            <p>When ARTEX appeared on GitHub in July 2026, the description was straightforward enough: an autonomous, LLM-driven penetration testing framework. What made it notable wasn't the attack techniques — Microsoft later confirmed ARTEX doesn't introduce anything new — it was the architecture. The design question ARTEX answers is: how do you turn "here is a scope, go find vulnerabilities" into a loop that actually closes?</p>
+
+            <p>The original repository was taken down by its author in October 2026, but forks persist, and the framework has been observed in active campaigns attributed to multiple threat actors. Understanding what it does is worth the effort.</p>
+
+            <h2>The Stack</h2>
+
+            <p>ARTEX is built in Go for the core backend, with a Next.js web console and PostgreSQL as storage. That choice matters: Go is fast, easy to cross-compile, and produces small self-contained binaries. The web console means operators interact with it through a browser, not a terminal. The database isn't just a log — it's the central knowledge graph that the agent loop reads from and writes to continuously.</p>
+
+            <p>The LLM layer is configurable. ARTEX supports frontier models, open-weight models, and what the authors called "abliterated" models — fine-tuned variants with safety restrictions removed. A pool function allows operators to configure a priority order and failover: if one model hits a quota, rate limit, or returns errors, the framework automatically tries the next. This makes the framework model-agnostic in a meaningful way, not just at setup time but during a live engagement.</p>
+
+            <h2>The Planner-Worker Loop</h2>
+
+            <p>The core of ARTEX is a feedback loop between three agent types: the planner, the workers, and the reporter.</p>
+
+            <p>An operator defines scope (target hosts, domains, credentials if any) and goals. A goals model translates those into verifiable objectives — not "find vulnerabilities" but specific, checkable conditions. From that point, the loop runs with minimal human involvement.</p>
+
+            <p>The planner agent reads the knowledge graph. The graph accumulates everything discovered about the target: hosts, open ports, running services, identified endpoints, extracted secrets, confirmed vulnerabilities. On each iteration, the planner decides what to investigate next and emits a short directive called an <em>intent</em> — something like "enumerate JS source maps on the login service" or "attempt SQL injection on the search endpoint." It doesn't issue commands. It describes an objective.</p>
+
+            <p>Worker agents poll for intents and execute them. Workers have access to a real shell and a toolkit of offensive tools. When a worker finishes, it writes results back to the graph: new assets, confirmed facts, exploited vulnerabilities. That write triggers a re-evaluation by the planner. The planner picks the next intent. The loop continues until the goals are marked complete or a time and step limit is reached.</p>
+
+            <p>The reporter agent runs in parallel, documenting confirmed findings with reproduction steps and proof-of-concept output as they are written to the graph.</p>
+
+            <p>What's interesting about this design is the separation between planning and execution. The planner doesn't need to know how to run <code>sqlmap</code>; it needs to know that the search endpoint is a reasonable injection target. The worker doesn't need to decide what to attack next; it needs to run the tool correctly and record what it found. The knowledge graph is what makes the loop coherent — both agents read from and write to the same state.</p>
+
+            <h2>The Tool Layer</h2>
+
+            <p>ARTEX ships with a base toolkit: <code>nmap</code>, <code>netcat</code>, <code>dig</code>, <code>curl</code>, <code>wget</code>, <code>ripgrep</code>, <code>jq</code>, and notably Playwright with a headless Chromium instance. The browser is not incidental — ARTEX uses it for crawling authenticated sessions, rendering JavaScript-heavy applications, and extracting runtime configuration that isn't visible in static responses.</p>
+
+            <p>Operators commonly add: <code>sqlmap</code>, <code>nuclei</code>, <code>nikto</code>, <code>gobuster</code>, <code>ffuf</code>, <code>hydra</code>, <code>hashcat</code>, and Metasploit. Agents can also install tools at runtime or write equivalent scripts if a tool isn't present. The framework doesn't require a fixed toolkit at startup.</p>
+
+            <p>An enrichment component runs independently of the planner loop: whenever a new web asset is added to the graph, it sends a plain GET request to read the page title. This is how ARTEX accumulates surface area without the planner having to explicitly enumerate every new host.</p>
+
+            <h2>What It Actually Does During an Engagement</h2>
+
+            <p>The capabilities span the full attack lifecycle. On the reconnaissance side: port and service scanning, DNS enumeration, pulling JavaScript bundles and source maps, extracting API route definitions, and headless crawling of authenticated application state. On the exploitation side: common web flaws (SQLi, SSTI, XXE, file upload, IDOR, auth bypass), credential attacks (brute force, spraying, account recovery abuse), and cloud identity enumeration.</p>
+
+            <p>Post-foothold, ARTEX has shown up doing: reading <code>.env</code> files, private keys, and config secrets from compromised web roots; running Kerberoasting and DCSync in Active Directory environments; enumerating cloud permissions with dry-run API calls that probe without making changes; and abusing legitimate application functionality — notification APIs, logging endpoints — as C2 channels rather than deploying implants.</p>
+
+            <p>That last pattern is worth pausing on. In one documented case, ARTEX used a legacy application's SQL logging feature to write a JSP webshell to disk — it set <code>general_log_file</code> to a <code>.jsp</code> path and injected shell code through SQL queries. It made multiple iterations (<code>cl1217.jsp</code>, <code>f1219a.jsp</code>, <code>z1219.jsp</code>) until one executed cleanly. That error-recovery loop — try, observe failure, adjust, retry — is what distinguishes agentic execution from a scripted attack chain.</p>
+
+            <h2>The Speed Trade-off</h2>
+
+            <p>ARTEX trades stealth for velocity. Individual execution sequences run in bursts of roughly 2–25 seconds. Google observed 27 events in 23 seconds in one case, and 240 log events in a single web-application engagement. Multiple workers running concurrently can produce conflicting actions and errors that get written back to the graph as noise.</p>
+
+            <p>By default, ARTEX takes no measures to obfuscate its activity. The enrichment component has a known user-agent string (<code>artex-enrich/*</code>). The agents' built-in web fetcher announces itself as <code>norma/*</code>. These are easy to change, and operators do change them — but the behavioral signature (high-velocity bursts, rapid stage transitions, retry patterns on failed attempts) is harder to mask.</p>
+
+            <p>Microsoft notes that in some engagements, the time from initial access to privileged access was measured in minutes. That's the meaningful shift. It's not that the techniques are novel — it's that the planning, tool selection, error recovery, and re-evaluation that used to require a skilled human operator now happen at machine speed.</p>
+
+            <h2>What This Architecture Gets Right</h2>
+
+            <p>The design decision that makes ARTEX work is the knowledge graph as shared state. Without it, the planner and workers would need to pass context through the LLM context window — expensive, lossy, and limited in size. The graph is a durable, queryable record of everything the engagement has discovered. The planner can reason over hundreds of discovered assets and findings without that context fitting in a single prompt. Workers can be stateless — they claim an intent, execute it, write results, and release the intent.</p>
+
+            <p>The goals model is also worth noting. Defining verifiable objectives at the start isn't just a usability feature. It gives the planner a termination condition and a way to prioritize intents. Without goals, the planner would have to decide when "enough" reconnaissance has been done, which is a hard judgment call even for experienced operators. With goals, it has a concrete target to work toward.</p>
+
+            <p>The model pool failover is a practical engineering decision that matters more than it sounds. A production engagement that hits an API quota mid-way through and simply stops is useless. ARTEX's failover ensures the loop continues on a backup model. Operators can tune the priority order and cooldown periods.</p>
+
+            <h2>The Broader Question</h2>
+
+            <p>ARTEX being misused by threat actors has dominated coverage, but the architectural questions it raises apply regardless of who is running it. Any agentic offensive framework — legitimate red-teaming tooling, authorized security assessment platforms — has to solve the same problems: how do agents maintain shared state across a long engagement, how does a planner decide what to pursue next, how does the loop terminate when goals are met, and how do you handle tool failure without human intervention.</p>
+
+            <p>ARTEX is one answer to those questions. It's not the only possible answer, and in some ways it's an early one. The behavioral noise it generates suggests the planning layer still makes choices a human operator would avoid. The model pool approach handles quota failures but doesn't address reasoning quality degradation. The knowledge graph model works well for accumulating assets but may not capture the kind of causal understanding that makes a skilled pentester effective.</p>
+
+            <blockquote>The techniques haven't changed. What ARTEX changes is the question of who — or what — needs to understand them well enough to chain them together.</blockquote>
+
+        </div>
+
+    </div>
+
+    <footer class="footer">
+        <span>© 2026 Dhruva Navin Chander</span>
+        <a href="/blog/" class="footer-link">All posts</a>
+    </footer>
+
+</body>
+</html>
